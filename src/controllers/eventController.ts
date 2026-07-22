@@ -40,6 +40,45 @@ function parseStringList(value: unknown): string[] {
   return [];
 }
 
+type LibraryImageInput = {
+  url: string;
+  publicId: string;
+  alt?: string;
+};
+
+function parseLibraryImages(value: unknown): LibraryImageInput[] {
+  let parsed: unknown = value;
+  if (typeof value === "string" && value.trim()) {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const images: LibraryImageInput[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const url = String(record.url || "").trim();
+    const publicId = String(record.publicId || "").trim();
+    if (!url || !publicId) continue;
+    images.push({
+      url,
+      publicId,
+      alt: String(record.alt || "").trim(),
+    });
+  }
+  return images;
+}
+
+/** Event-owned uploads live under komal/events — don't wipe shared media library assets. */
+async function deleteEventOwnedImage(publicId: string) {
+  if (!publicId.includes("komal/events")) return;
+  await deleteImage(publicId);
+}
+
 function parseYoutubeUrls(body: {
   youtubeUrl?: string;
   youtubeUrls?: string | string[];
@@ -235,6 +274,19 @@ export async function createEvent(req: Request, res: Response) {
   );
 
   const images = [];
+  const seen = new Set<string>();
+
+  for (const item of parseLibraryImages(req.body.libraryImages)) {
+    if (seen.has(item.publicId)) continue;
+    seen.add(item.publicId);
+    images.push({
+      url: item.url,
+      publicId: item.publicId,
+      alt: item.alt || parsed.data.title,
+      isBanner: false,
+    });
+  }
+
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
   for (const file of files) {
     const uploaded = await uploadImageBuffer(
@@ -242,6 +294,8 @@ export async function createEvent(req: Request, res: Response) {
       "komal/events",
       file.originalname
     );
+    if (seen.has(uploaded.publicId)) continue;
+    seen.add(uploaded.publicId);
     images.push({ ...uploaded, alt: parsed.data.title, isBanner: false });
   }
 
@@ -339,12 +393,27 @@ export async function updateEvent(req: Request, res: Response) {
     const keep = [];
     for (const image of event.images) {
       if (removeIds.includes(image.publicId)) {
-        await deleteImage(image.publicId);
+        await deleteEventOwnedImage(image.publicId);
       } else {
         keep.push(image);
       }
     }
     event.images = keep as typeof event.images;
+  }
+
+  const seen = new Set(
+    event.images.map((image: { publicId: string }) => image.publicId)
+  );
+
+  for (const item of parseLibraryImages(req.body.libraryImages)) {
+    if (seen.has(item.publicId)) continue;
+    seen.add(item.publicId);
+    event.images.push({
+      url: item.url,
+      publicId: item.publicId,
+      alt: item.alt || event.title,
+      isBanner: false,
+    });
   }
 
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
@@ -354,6 +423,8 @@ export async function updateEvent(req: Request, res: Response) {
       "komal/events",
       file.originalname
     );
+    if (seen.has(uploaded.publicId)) continue;
+    seen.add(uploaded.publicId);
     event.images.push({
       ...uploaded,
       alt: event.title,
@@ -397,7 +468,7 @@ export async function deleteEvent(req: Request, res: Response) {
   }
 
   for (const image of event.images) {
-    await deleteImage(image.publicId);
+    await deleteEventOwnedImage(image.publicId);
   }
   await event.deleteOne();
   return res.json({ message: "Past event deleted" });

@@ -11,6 +11,44 @@ const updateSchema = z.object({
   isPublished: z.coerce.boolean().optional(),
 });
 
+type LibraryImageInput = {
+  url: string;
+  publicId: string;
+  alt?: string;
+};
+
+function parseLibraryImages(value: unknown): LibraryImageInput[] {
+  let parsed: unknown = value;
+  if (typeof value === "string" && value.trim()) {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const images: LibraryImageInput[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const url = String(record.url || "").trim();
+    const publicId = String(record.publicId || "").trim();
+    if (!url || !publicId) continue;
+    images.push({
+      url,
+      publicId,
+      alt: String(record.alt || "").trim(),
+    });
+  }
+  return images;
+}
+
+async function deleteOwnedCommonGalleryAsset(publicId: string) {
+  if (!publicId.includes(FOLDER)) return;
+  await deleteImage(publicId);
+}
+
 export async function listPublicCommonGallery(_req: Request, res: Response) {
   const images = await CommonGalleryImage.find({ isPublished: true })
     .sort({ sortOrder: 1, createdAt: -1 })
@@ -42,7 +80,9 @@ export async function listCommonGallery(_req: Request, res: Response) {
 
 export async function createCommonGalleryImages(req: Request, res: Response) {
   const files = (req.files as Express.Multer.File[] | undefined) || [];
-  if (!files.length) {
+  const libraryImages = parseLibraryImages(req.body.libraryImages);
+
+  if (!files.length && !libraryImages.length) {
     return res.status(400).json({ message: "At least one image is required" });
   }
 
@@ -54,12 +94,41 @@ export async function createCommonGalleryImages(req: Request, res: Response) {
     let nextOrder = (highest?.sortOrder ?? 0) + 1;
 
     const created = [];
+    const seen = new Set<string>();
+
+    for (const item of libraryImages) {
+      if (seen.has(item.publicId)) continue;
+      seen.add(item.publicId);
+
+      const existing = await CommonGalleryImage.findOne({
+        publicId: item.publicId,
+      }).lean();
+      if (existing) continue;
+
+      const doc = await CommonGalleryImage.create({
+        url: item.url,
+        publicId: item.publicId,
+        alt: item.alt || "",
+        sortOrder: nextOrder++,
+        isPublished: true,
+      });
+      created.push(doc);
+    }
+
     for (const file of files) {
       const uploaded = await uploadImageBuffer(
         file.buffer,
         FOLDER,
         file.originalname
       );
+      if (seen.has(uploaded.publicId)) continue;
+      seen.add(uploaded.publicId);
+
+      const existing = await CommonGalleryImage.findOne({
+        publicId: uploaded.publicId,
+      }).lean();
+      if (existing) continue;
+
       const doc = await CommonGalleryImage.create({
         url: uploaded.url,
         publicId: uploaded.publicId,
@@ -68,6 +137,12 @@ export async function createCommonGalleryImages(req: Request, res: Response) {
         isPublished: true,
       });
       created.push(doc);
+    }
+
+    if (!created.length) {
+      return res.status(400).json({
+        message: "Those images are already in the common gallery",
+      });
     }
 
     return res.status(201).json({ images: created });
@@ -107,7 +182,7 @@ export async function deleteCommonGalleryImage(req: Request, res: Response) {
   }
 
   try {
-    await deleteImage(image.publicId);
+    await deleteOwnedCommonGalleryAsset(image.publicId);
   } catch (error) {
     console.error("Failed to delete common gallery image asset:", error);
   }
