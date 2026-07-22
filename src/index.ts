@@ -1,0 +1,104 @@
+import bcrypt from "bcryptjs";
+import cors from "cors";
+import dotenv from "dotenv";
+import express from "express";
+import morgan from "morgan";
+import path from "node:path";
+import { configureCloudinary } from "./config/cloudinary.js";
+import { connectDB } from "./config/db.js";
+import { Admin } from "./models/Admin.js";
+import authRoutes from "./routes/authRoutes.js";
+import cityRoutes from "./routes/cityRoutes.js";
+import eventRoutes from "./routes/eventRoutes.js";
+import mediaRoutes from "./routes/mediaRoutes.js";
+import programRoutes from "./routes/programRoutes.js";
+import schoolRoutes from "./routes/schoolRoutes.js";
+import settingsRoutes from "./routes/settingsRoutes.js";
+import { ensureSiteSettings } from "./controllers/settingsController.js";
+import { isCloudinaryConfigured } from "./utils/cloudinaryUpload.js";
+
+dotenv.config({ override: true });
+
+const app = express();
+const port = Number(process.env.PORT || 5000);
+
+configureCloudinary();
+
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || "http://localhost:3000",
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true }));
+app.use(morgan("dev"));
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+
+app.get("/api/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    storage: isCloudinaryConfigured() ? "cloudinary" : "local",
+  });
+});
+
+app.use("/api/auth", authRoutes);
+app.use("/api/cities", cityRoutes);
+app.use("/api/schools", schoolRoutes);
+app.use("/api/events", eventRoutes);
+app.use("/api/programs", programRoutes);
+app.use("/api/settings", settingsRoutes);
+app.use("/api/media", mediaRoutes);
+
+app.use(
+  (
+    err: Error,
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    console.error(err);
+    res.status(500).json({ message: err.message || "Internal server error" });
+  }
+);
+
+async function seedAdmin() {
+  const email = process.env.ADMIN_EMAIL || "admin@example.com";
+  const password = process.env.ADMIN_PASSWORD || "admin123";
+  const existing = await Admin.findOne({ email });
+  if (existing) return;
+
+  const hashed = await bcrypt.hash(password, 10);
+  await Admin.create({ email, password: hashed, name: "Admin" });
+  console.log(`Seeded admin user: ${email}`);
+}
+
+async function start() {
+  const mongoUri = process.env.MONGODB_URI;
+  if (!mongoUri) {
+    throw new Error("MONGODB_URI is required");
+  }
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is required");
+  }
+
+  await connectDB(mongoUri);
+  await seedAdmin();
+  await ensureSiteSettings();
+
+  app.listen(port, () => {
+    console.log(`API running on http://localhost:${port}`);
+    console.log(
+      `Image storage: ${
+        isCloudinaryConfigured()
+          ? "Cloudinary"
+          : "local ./uploads (Cloudinary not configured)"
+      }`
+    );
+  });
+}
+
+start().catch((error) => {
+  console.error("Failed to start server:", error);
+  process.exit(1);
+});
