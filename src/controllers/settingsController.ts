@@ -4,7 +4,7 @@ import {
   DEFAULT_HERO_SHOWCASE,
   SiteSettings,
 } from "../models/SiteSettings.js";
-import { deleteImage, uploadImageBuffer } from "../utils/cloudinaryUpload.js";
+import { deleteImage, uploadImageBuffer } from "../utils/s3Storage.js";
 
 const imageRefSchema = z.object({
   url: z.string(),

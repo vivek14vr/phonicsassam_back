@@ -3,7 +3,7 @@ import { z } from "zod";
 import { District } from "../models/District.js";
 import { Event } from "../models/Event.js";
 import { slugify } from "../utils/slugify.js";
-import { deleteImage, uploadImageBuffer } from "../utils/cloudinaryUpload.js";
+import { deleteImage, uploadImageBuffer } from "../utils/s3Storage.js";
 
 const districtSchema = z.object({
   name: z.string().min(2),

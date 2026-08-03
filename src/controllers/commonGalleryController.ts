@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { CommonGalleryImage } from "../models/CommonGalleryImage.js";
-import { deleteImage, uploadImageBuffer } from "../utils/cloudinaryUpload.js";
+import { deleteImage, uploadImageBuffer } from "../utils/s3Storage.js";
 
 const FOLDER = "komal/common-gallery";
 

@@ -4,7 +4,7 @@ import { City } from "../models/City.js";
 import { School } from "../models/School.js";
 import { Event } from "../models/Event.js";
 import { slugify } from "../utils/slugify.js";
-import { deleteImage, uploadImageBuffer } from "../utils/cloudinaryUpload.js";
+import { deleteImage, uploadImageBuffer } from "../utils/s3Storage.js";
 
 const citySchema = z.object({
   name: z.string().min(2),

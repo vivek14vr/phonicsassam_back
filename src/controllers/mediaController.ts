@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { uploadImageBuffer } from "../utils/cloudinaryUpload.js";
+import { uploadImageBuffer } from "../utils/s3Storage.js";
 import { listMediaAssets } from "../utils/mediaLibrary.js";
 
 export async function listMedia(req: Request, res: Response) {

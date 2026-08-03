@@ -1,7 +1,12 @@
+import { ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { cloudinary } from "../config/cloudinary.js";
-import { isCloudinaryConfigured } from "./cloudinaryUpload.js";
+import {
+  bucketName,
+  getS3Client,
+  isS3Configured,
+  publicUrlForKey,
+} from "./s3Storage.js";
 
 export type MediaAsset = {
   url: string;
@@ -9,7 +14,7 @@ export type MediaAsset = {
   createdAt?: string;
   width?: number;
   height?: number;
-  source: "cloudinary" | "local";
+  source: "s3" | "local";
 };
 
 export async function listMediaAssets(options?: {
@@ -19,35 +24,29 @@ export async function listMediaAssets(options?: {
 }): Promise<{ assets: MediaAsset[]; nextCursor: string | null }> {
   const maxResults = options?.maxResults ?? 10;
 
-  if (isCloudinaryConfigured()) {
-    const result = await cloudinary.api.resources({
-      type: "upload",
-      resource_type: "image",
-      prefix: options?.folder || "komal",
-      max_results: maxResults,
-      next_cursor: options?.nextCursor || undefined,
-    });
-
-    const assets: MediaAsset[] = (result.resources || []).map(
-      (item: {
-        secure_url: string;
-        public_id: string;
-        created_at?: string;
-        width?: number;
-        height?: number;
-      }) => ({
-        url: item.secure_url,
-        publicId: item.public_id,
-        createdAt: item.created_at,
-        width: item.width,
-        height: item.height,
-        source: "cloudinary" as const,
+  if (isS3Configured()) {
+    const folder = (options?.folder || "komal").replace(/^\/+|\/+$/g, "");
+    const result = await getS3Client().send(
+      new ListObjectsV2Command({
+        Bucket: bucketName(),
+        Prefix: `${folder}/`,
+        MaxKeys: maxResults,
+        ContinuationToken: options?.nextCursor || undefined,
       })
     );
 
+    const assets: MediaAsset[] = (result.Contents || [])
+      .filter((item) => Boolean(item.Key))
+      .map((item) => ({
+        url: publicUrlForKey(item.Key!),
+        publicId: item.Key!,
+        createdAt: item.LastModified?.toISOString(),
+        source: "s3" as const,
+      }));
+
     return {
       assets,
-      nextCursor: (result.next_cursor as string | undefined) || null,
+      nextCursor: result.NextContinuationToken || null,
     };
   }
 

@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { Program } from "../models/Program.js";
 import { slugify } from "../utils/slugify.js";
-import { deleteImage, uploadImageBuffer } from "../utils/cloudinaryUpload.js";
+import { deleteImage, uploadImageBuffer } from "../utils/s3Storage.js";
 
 const programSchema = z.object({
   title: z.string().min(2),

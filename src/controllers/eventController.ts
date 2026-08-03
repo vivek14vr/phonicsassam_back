@@ -3,7 +3,7 @@ import { z } from "zod";
 import { School } from "../models/School.js";
 import { Event } from "../models/Event.js";
 import { uniqueSlug } from "../utils/slugify.js";
-import { deleteImage, uploadImageBuffer } from "../utils/cloudinaryUpload.js";
+import { deleteImage, uploadImageBuffer } from "../utils/s3Storage.js";
 
 const eventSchema = z.object({
   title: z.string().min(2),
