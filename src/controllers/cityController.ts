@@ -5,6 +5,7 @@ import { School } from "../models/School.js";
 import { Event } from "../models/Event.js";
 import { slugify } from "../utils/slugify.js";
 import { deleteImage, uploadImageBuffer } from "../utils/s3Storage.js";
+import { ensureDefaultSchool } from "../utils/defaultSchool.js";
 
 const citySchema = z.object({
   name: z.string().min(2),
@@ -72,6 +73,19 @@ export async function createCity(req: Request, res: Response) {
     isPublished: parsed.data.isPublished ?? true,
     coverImage,
   });
+
+  try {
+    const defaultSchool = await ensureDefaultSchool(city._id);
+    if (!defaultSchool) {
+      throw new Error("Could not create default location record");
+    }
+  } catch (error) {
+    await city.deleteOne();
+    if (coverImage.publicId) {
+      await deleteImage(coverImage.publicId).catch(() => undefined);
+    }
+    throw error;
+  }
 
   return res.status(201).json({ city });
 }

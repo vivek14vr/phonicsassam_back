@@ -111,6 +111,54 @@ function parseIdList(value: unknown): string[] {
   return [];
 }
 
+const LEGACY_LOCATION_LABELS: Record<string, string> = {
+  "Guwahati · Govt. Girls High School": "Guwahati, Assam",
+  "Mumbai · Municipal School": "Mumbai, Maharashtra",
+  "Jaipur · Govt. School": "Jaipur, Rajasthan",
+};
+
+async function migrateLegacySchoolLabels(
+  settings: Awaited<ReturnType<typeof SiteSettings.findOne>>
+) {
+  if (!settings?.heroShowcase) return;
+
+  const hero = settings.heroShowcase as unknown as {
+    gallerySubtitle?: string;
+    browseLabel?: string;
+    places?: { gallerySubtitle?: string }[];
+  };
+  let changed = false;
+
+  const defaultReplacement = hero.gallerySubtitle
+    ? LEGACY_LOCATION_LABELS[hero.gallerySubtitle]
+    : undefined;
+  if (defaultReplacement) {
+    hero.gallerySubtitle = defaultReplacement;
+    changed = true;
+  }
+
+  for (const place of hero.places ?? []) {
+    const replacement = place.gallerySubtitle
+      ? LEGACY_LOCATION_LABELS[place.gallerySubtitle]
+      : undefined;
+    if (replacement) {
+      place.gallerySubtitle = replacement;
+      changed = true;
+    }
+  }
+
+  if (hero.browseLabel === "State · City · School · Year") {
+    hero.browseLabel = "State · City · Year";
+    changed = true;
+  }
+
+  if (changed) {
+    settings.markModified("heroShowcase");
+    await settings.save();
+    console.log("Migrated homepage showcase to city-only location labels");
+  }
+}
+
 export async function ensureSiteSettings() {
   let settings = await SiteSettings.findOne({ key: "default" });
   if (!settings) {
@@ -120,6 +168,7 @@ export async function ensureSiteSettings() {
     });
     console.log("Seeded default site settings (homepage showcase)");
   }
+  await migrateLegacySchoolLabels(settings);
   return settings;
 }
 

@@ -4,12 +4,14 @@ import { School } from "../models/School.js";
 import { Event } from "../models/Event.js";
 import { uniqueSlug } from "../utils/slugify.js";
 import { deleteImage, uploadImageBuffer } from "../utils/s3Storage.js";
+import { ensureDefaultSchool } from "../utils/defaultSchool.js";
 
 const eventSchema = z.object({
   title: z.string().min(2),
   slug: z.string().optional(),
   content: z.string().optional(),
-  schoolId: z.string().min(1),
+  cityId: z.string().min(1).optional(),
+  schoolId: z.string().min(1).optional(),
   eventDate: z.string().optional(),
   youtubeUrl: z.string().optional(),
   youtubeUrls: z.union([z.array(z.string()), z.string()]).optional(),
@@ -256,10 +258,19 @@ export async function createEvent(req: Request, res: Response) {
       .json({ message: "Invalid event data", errors: parsed.error.flatten() });
   }
 
-  const school = await School.findById(parsed.data.schoolId).populate("city");
-  if (!school) {
-    return res.status(404).json({ message: "School not found" });
+  if (!parsed.data.cityId && !parsed.data.schoolId) {
+    return res.status(400).json({ message: "City is required" });
   }
+
+  const school = parsed.data.cityId
+    ? await ensureDefaultSchool(parsed.data.cityId)
+    : await School.findById(parsed.data.schoolId);
+  if (!school) {
+    return res.status(404).json({
+      message: parsed.data.cityId ? "City not found" : "School not found",
+    });
+  }
+  await school.populate("city");
 
   const city = school.city as unknown as {
     name: string;
@@ -374,11 +385,16 @@ export async function updateEvent(req: Request, res: Response) {
     );
   }
 
-  if (parsed.data.schoolId) {
-    const school = await School.findById(parsed.data.schoolId).populate("city");
+  if (parsed.data.cityId || parsed.data.schoolId) {
+    const school = parsed.data.cityId
+      ? await ensureDefaultSchool(parsed.data.cityId)
+      : await School.findById(parsed.data.schoolId);
     if (!school) {
-      return res.status(404).json({ message: "School not found" });
+      return res.status(404).json({
+        message: parsed.data.cityId ? "City not found" : "School not found",
+      });
     }
+    await school.populate("city");
     const city = school.city as unknown as { name: string; state: string };
     event.school = school._id;
     event.schoolName = school.name;

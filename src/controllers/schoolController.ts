@@ -15,7 +15,7 @@ const schoolSchema = z.object({
 });
 
 export async function listSchools(req: Request, res: Response) {
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { isSystemDefault: { $ne: true } };
   if (req.query.cityId) filter.city = String(req.query.cityId);
   const schools = await School.find(filter)
     .populate("city")
@@ -28,7 +28,10 @@ export async function listSchoolsByCity(req: Request, res: Response) {
   if (!city) {
     return res.status(404).json({ message: "City not found" });
   }
-  const schools = await School.find({ city: city._id }).sort({ name: 1 });
+  const schools = await School.find({
+    city: city._id,
+    isSystemDefault: { $ne: true },
+  }).sort({ name: 1 });
   return res.json({ city, schools });
 }
 
@@ -76,6 +79,11 @@ export async function updateSchool(req: Request, res: Response) {
   if (!school) {
     return res.status(404).json({ message: "School not found" });
   }
+  if (school.isSystemDefault) {
+    return res
+      .status(403)
+      .json({ message: "Default location record cannot be edited" });
+  }
 
   if (parsed.data.name) school.name = parsed.data.name;
   if (parsed.data.description !== undefined) {
@@ -111,6 +119,11 @@ export async function deleteSchool(req: Request, res: Response) {
   const school = await School.findById(req.params.id);
   if (!school) {
     return res.status(404).json({ message: "School not found" });
+  }
+  if (school.isSystemDefault) {
+    return res
+      .status(403)
+      .json({ message: "Default location record cannot be deleted" });
   }
 
   const events = await Event.find({ school: school._id });

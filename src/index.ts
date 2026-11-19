@@ -16,6 +16,7 @@ import schoolRoutes from "./routes/schoolRoutes.js";
 import settingsRoutes from "./routes/settingsRoutes.js";
 import { ensureSiteSettings } from "./controllers/settingsController.js";
 import { isS3Configured, serveStoredImage } from "./utils/s3Storage.js";
+import { ensureDefaultSchools } from "./utils/defaultSchool.js";
 
 dotenv.config({ override: true });
 
@@ -84,6 +85,7 @@ async function start() {
 
   await connectDB(mongoUri);
   await seedAdmin();
+  await ensureDefaultSchools();
   await ensureSiteSettings();
 
   app.listen(port, () => {
