@@ -12,6 +12,7 @@ import commonGalleryRoutes from "./routes/commonGalleryRoutes.js";
 import eventRoutes from "./routes/eventRoutes.js";
 import mediaRoutes from "./routes/mediaRoutes.js";
 import programRoutes from "./routes/programRoutes.js";
+import resourceRoutes from "./routes/resourceRoutes.js";
 import schoolRoutes from "./routes/schoolRoutes.js";
 import settingsRoutes from "./routes/settingsRoutes.js";
 import { ensureSiteSettings } from "./controllers/settingsController.js";
@@ -48,6 +49,7 @@ app.use("/api/schools", schoolRoutes);
 app.use("/api/events", eventRoutes);
 app.use("/api/common-gallery", commonGalleryRoutes);
 app.use("/api/programs", programRoutes);
+app.use("/api/resources", resourceRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/media", mediaRoutes);
 
@@ -59,6 +61,14 @@ app.use(
     _next: express.NextFunction
   ) => {
     console.error(err);
+    if (err.name === "MulterError") {
+      return res.status(400).json({
+        message:
+          "code" in err && err.code === "LIMIT_FILE_SIZE"
+            ? "Uploaded file is too large"
+            : err.message,
+      });
+    }
     res.status(500).json({ message: err.message || "Internal server error" });
   }
 );
@@ -91,7 +101,7 @@ async function start() {
   app.listen(port, () => {
     console.log(`API running on http://localhost:${port}`);
     console.log(
-      `Image storage: ${isS3Configured() ? "Amazon S3" : "local ./uploads"}`
+      `Asset storage: ${isS3Configured() ? "Amazon S3" : "local ./uploads"}`
     );
   });
 }
